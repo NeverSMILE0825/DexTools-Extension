@@ -22,6 +22,9 @@ const savedList = document.getElementById("savedList");
 const savedSummary = document.getElementById("savedSummary");
 const showSumInput = document.getElementById("showSum");
 const showBotInput = document.getElementById("showBot");
+const alertCaInput = document.getElementById("alertCa");
+const alertCaNote = document.getElementById("alertCaNote");
+const ALERT_CA = /^0x[a-fA-F0-9]{40}$/;
 const showRanksInput = document.getElementById("showRanks");
 const statusLine = document.getElementById("status");
 
@@ -469,6 +472,30 @@ showSumInput.addEventListener("change", () => {
   if (hasExtensionStorage()) chrome.storage.local.set({ twlShowSum: showSum });
   else localStorage.setItem("twl-show-sum", showSum ? "1" : "0");
 });
+function paintAlertCa(value) {
+  const text = typeof value === "string" ? value : "";
+  alertCaInput.value = text;
+  alertCaNote.textContent = ALERT_CA.test(text) ? "Alerts only for this contract." : "Empty alerts on every pair.";
+}
+
+function saveAlertCa() {
+  const value = alertCaInput.value.trim();
+  if (value && !ALERT_CA.test(value)) {
+    alertCaNote.textContent = "Enter a full 0x token contract.";
+    return;
+  }
+  const stored = value.toLowerCase();
+  paintAlertCa(stored);
+  if (hasExtensionStorage()) chrome.storage.local.set({ twlAlertCa: stored });
+  else localStorage.setItem("twl-alert-ca", stored);
+}
+
+alertCaInput.addEventListener("change", saveAlertCa);
+alertCaInput.addEventListener("blur", saveAlertCa);
+alertCaInput.addEventListener("input", () => {
+  const value = alertCaInput.value.trim();
+  if (!value || ALERT_CA.test(value)) saveAlertCa();
+});
 showBotInput.addEventListener("change", () => {
   const showBot = showBotInput.checked;
   if (hasExtensionStorage()) chrome.storage.local.set({ twlShowBot: showBot });
@@ -499,15 +526,17 @@ if (hasExtensionStorage()) {
   }
 }
 if (hasExtensionStorage()) {
-  chrome.storage.local.get({ twlShowSum: false, twlShowBot: true, twlShowRanks: true }, (data) => {
+  chrome.storage.local.get({ twlShowSum: false, twlShowBot: true, twlShowRanks: true, twlAlertCa: "" }, (data) => {
     showSumInput.checked = Boolean(data.twlShowSum);
     showBotInput.checked = data.twlShowBot !== false;
     showRanksInput.checked = Boolean(data.twlShowRanks);
+    paintAlertCa(typeof data.twlAlertCa === "string" ? data.twlAlertCa : "");
   });
 } else {
   showSumInput.checked = localStorage.getItem("twl-show-sum") === "1";
   showBotInput.checked = localStorage.getItem("twl-show-bot") !== "0";
   showRanksInput.checked = localStorage.getItem("twl-show-ranks") !== "0";
+  paintAlertCa(localStorage.getItem("twl-alert-ca") || "");
 }
 if (hasExtensionStorage()) {
   chrome.storage.local.get({ twlStats: null }, (data) => {
@@ -520,6 +549,9 @@ if (hasExtensionStorage()) {
     if (changes.twlShowSum) showSumInput.checked = Boolean(changes.twlShowSum.newValue);
     if (changes.twlShowBot) showBotInput.checked = changes.twlShowBot.newValue !== false;
     if (changes.twlShowRanks) showRanksInput.checked = Boolean(changes.twlShowRanks.newValue);
+    if (changes.twlAlertCa && alertCaInput.value.trim().toLowerCase() !== String(changes.twlAlertCa.newValue || "").toLowerCase()) {
+      paintAlertCa(typeof changes.twlAlertCa.newValue === "string" ? changes.twlAlertCa.newValue : "");
+    }
     if (changes.twlStats) {
       stats = changes.twlStats.newValue || null;
       applyActivePair();

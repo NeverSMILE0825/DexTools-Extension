@@ -16,6 +16,10 @@
   let showBotTable = false;
   let removeInitial = false;
   let showBotRows = true;
+  let alertCa = "";
+  let pageTokenCa = "";
+  let pageTokenFor = "";
+  const pendingNotes = [];
   const tableSort = new Map();
   let showRanks = true;
   let lastUnlabeled = {};
@@ -151,6 +155,51 @@
     notifyReady = ready;
   }
 
+  function tokenFromDom() {
+    const pair = currentPairAddress();
+    const links = document.querySelectorAll('a[href*="/token/"]');
+    for (const link of links) {
+      const match = (link.getAttribute("href") || "").match(/0x[a-fA-F0-9]{40}/i);
+      if (!match) continue;
+      const address = match[0].toLowerCase();
+      if (address !== pair) return address;
+    }
+    return "";
+  }
+
+  function currentTokenAddress() {
+    const key = currentPairKey();
+    if (!key) return "";
+    if (pageTokenFor === key && pageTokenCa) return pageTokenCa;
+    const fromDom = tokenFromDom();
+    if (!fromDom) return "";
+    pageTokenCa = fromDom;
+    pageTokenFor = key;
+    return fromDom;
+  }
+
+  function rememberPageToken(row, key) {
+    if (currentPairKey() !== key) return;
+    const tokenAddress = String((row.id && row.id.token) || "").toLowerCase();
+    if (!/^0x[a-f0-9]{40}$/.test(tokenAddress)) return;
+    if (pageTokenFor === key && pageTokenCa === tokenAddress) return;
+    pageTokenCa = tokenAddress;
+    pageTokenFor = key;
+    flushPendingNotes();
+  }
+
+  function caAllowsNotify() {
+    if (!alertCa) return true;
+    const pageCa = currentTokenAddress();
+    return pageCa !== "" && pageCa === alertCa;
+  }
+
+  function flushPendingNotes() {
+    if (!pendingNotes.length || !caAllowsNotify()) return;
+    const queued = pendingNotes.splice(0, pendingNotes.length);
+    for (const trade of queued) notifyUnlabeled(trade);
+  }
+
   function notifyUnlabeled(trade) {
     if (!notifyReady || !addressToLabel.size || addressToLabel.has(trade.maker)) return;
     const current = currentPairAddress();
@@ -159,6 +208,14 @@
     if (!(trade.amount > 0) || !(trade.timestamp > 0)) return;
     const age = Date.now() - trade.timestamp * 1000;
     if (age < -120000 || age > 600000) return;
+    if (alertCa) {
+      const pageCa = currentTokenAddress();
+      if (!pageCa) {
+        if (pendingNotes.length < 30 && pendingNotes.indexOf(trade) === -1) pendingNotes.push(trade);
+        return;
+      }
+      if (pageCa !== alertCa) return;
+    }
     const noteKey = trade.id + ":" + trade.type;
     if (seenTradeIds.has(noteKey)) return;
     seenTradeIds.add(noteKey);
@@ -540,6 +597,7 @@
       .then((response) => (response.ok ? response.json() : null))
       .then((data) => {
         const row = data && data.data && data.data[0];
+        if (row) rememberPageToken(row, key);
         const metrics = row && row.metrics;
         if (!metrics) return null;
         const ref = String(row.symbolRef || "").toUpperCase();
@@ -1681,6 +1739,9 @@
     txToMaker.clear();
     trades.clear();
     liquidityTimes.clear();
+    pageTokenCa = "";
+    pageTokenFor = "";
+    pendingNotes.length = 0;
     indexedKey = key;
     indexComplete = false;
     notifyReady = false;
@@ -1978,6 +2039,11 @@
       if (typeof data.showBotTable === "boolean") showBotTable = data.showBotTable;
       if (typeof data.removeInitial === "boolean") removeInitial = data.removeInitial;
       if (typeof data.showBotRows === "boolean") showBotRows = data.showBotRows;
+      if (typeof data.alertCa === "string") {
+        const next = data.alertCa.toLowerCase();
+        alertCa = /^0x[a-f0-9]{40}$/.test(next) ? next : "";
+        flushPendingNotes();
+      }
       if (typeof data.showRanks === "boolean") {
         const turnedOn = data.showRanks && !showRanks;
         showRanks = data.showRanks;

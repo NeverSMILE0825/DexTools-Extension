@@ -126,7 +126,8 @@ function publishSettings() {
       twlShowBotTable: false,
       twlShowRanks: true,
       twlRemoveInitial: false,
-      twlBotRows: true
+      twlBotRows: true,
+      twlAlertCa: ""
     },
     (data) => {
       window.postMessage(
@@ -139,7 +140,8 @@ function publishSettings() {
           showBotTable: Boolean(data.twlShowBotTable),
           showRanks: Boolean(data.twlShowRanks),
           removeInitial: Boolean(data.twlRemoveInitial),
-          showBotRows: data.twlBotRows !== false
+          showBotRows: data.twlBotRows !== false,
+          alertCa: typeof data.twlAlertCa === "string" ? data.twlAlertCa : ""
         },
         "*"
       );
@@ -233,7 +235,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
     if (incoming && (!ranksMem || incoming.at >= ranksMem.at)) ranksMem = incoming;
     publishRanks(ranksMem);
   }
-  if (changes.twlShowSum || changes.twlShowBot || changes.twlShowTable || changes.twlShowBotTable || changes.twlShowRanks || changes.twlRemoveInitial || changes.twlBotRows) publishSettings();
+  if (changes.twlShowSum || changes.twlShowBot || changes.twlShowTable || changes.twlShowBotTable || changes.twlShowRanks || changes.twlRemoveInitial || changes.twlBotRows || changes.twlAlertCa) publishSettings();
   if (changes.twlQuote) {
     rememberQuote(changes.twlQuote.newValue);
     publishQuote(quoteMem);
